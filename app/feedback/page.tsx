@@ -56,6 +56,27 @@ const STATUS_ACCENT: Record<FeedbackStatus, string> = {
 const fmtTime = (ms: number) =>
   new Date(ms).toLocaleString("ko-KR", { month: "numeric", day: "numeric", hour: "2-digit", minute: "2-digit" });
 
+/** 완료 칸에 처음 보여줄 개수 — 나머지는 [더 보기]로 펼침 (건의가 쌓여 스크롤이 길어지는 것 방지) */
+const DONE_PREVIEW = 5;
+
+/** 마지막 대화 시각 */
+const lastAtOf = (it: FeedbackItem) => it.thread[it.thread.length - 1]?.createdAt || it.createdAt;
+
+/** 지금 봐야 할 건인지 — 상대가 마지막으로 답한 건. 문의자 화면의 완료 건은 대부분 관리자 답이 마지막이라 제외 */
+function needsLook(it: FeedbackItem, isAdmin: boolean): boolean {
+  const newReply = !!it.lastReplyBy && (isAdmin ? it.lastReplyBy === "user" : it.lastReplyBy === "admin");
+  return newReply && (isAdmin || it.status !== "done");
+}
+
+/** 휴대폰 탭 기본값 — 봐야 할 건이 있는 칸, 없으면 문의 → 진행중 → 완료 순으로 건이 있는 칸 */
+function pickTab(list: FeedbackItem[], isAdmin: boolean): FeedbackStatus {
+  const hit = COLUMNS.find(c => list.some(i => i.status === c.key && needsLook(i, isAdmin)));
+  if (hit) return hit.key;
+  if (list.some(i => i.status === "pending")) return "pending";
+  if (list.some(i => i.status === "in_progress")) return "in_progress";
+  return "done";
+}
+
 export default function FeedbackPage() {
   const router = useRouter();
   const { user, loading: authLoading, signOut } = useAuth();
@@ -68,6 +89,9 @@ export default function FeedbackPage() {
   const [showCompose, setShowCompose] = useState(false);
   const [panelId, setPanelId] = useState<string | null>(null);
   const [dragOver, setDragOver] = useState<FeedbackStatus | null>(null);
+  const [query, setQuery] = useState("");
+  const [showAllDone, setShowAllDone] = useState(false);
+  const [mobileTab, setMobileTab] = useState<FeedbackStatus | null>(null);   // 휴대폰에서 보는 칸
 
   const isAdmin = user?.email === ADMIN_EMAIL;
 
@@ -83,6 +107,8 @@ export default function FeedbackPage() {
     const unsub = subscribeFeedback(user.uid, isAdmin, list => {
       setItems(list);
       setLoaded(true);
+      // 휴대폰 탭은 처음 불러올 때 한 번만 정함 (보는 도중 칸이 저절로 바뀌지 않게)
+      setMobileTab(prev => prev ?? pickTab(list, isAdmin));
       // 처음 불러왔을 때 한 번 — 놓친 자동 처리 알림이 있으면 다시 보냄
       if (!retried && !isAdmin) { retried = true; retryMissedNotify(list); }
     });
@@ -154,6 +180,23 @@ export default function FeedbackPage() {
   // 문의 번호 — 등록순(오래된 게 #1). 사용자·관리자·개발자가 같은 건을 #N으로 지칭하기 위함.
   const orderNo = new Map<string, number>();
   [...items].sort((a, b) => a.createdAt - b.createdAt).forEach((it, i) => orderNo.set(it.id, i + 1));
+
+  // 검색 — "40"·"#40"은 번호로, 그 외(또는 숫자도 함께)는 대화 내용(관리자는 작성자까지)에서 찾음
+  const q = query.trim().toLowerCase();
+  const qNum = q.replace(/^#/, "");
+  const matches = (it: FeedbackItem) => {
+    if (/^\d+$/.test(qNum) && orderNo.get(it.id) === Number(qNum)) return true;
+    const hay = [it.text, ...it.thread.map(m => m.text), ...(isAdmin ? [it.submittedBy.name, it.submittedBy.email] : [])]
+      .join("\n").toLowerCase();
+    return hay.includes(q);
+  };
+  const filtered = q ? items.filter(matches) : items;
+  // 칸별 목록 — 완료 칸은 최근 대화순 (오래된 건에 새 답글이 달려도 위로 올라오게)
+  const columnList = (s: FeedbackStatus) => {
+    const list = filtered.filter(i => i.status === s);
+    return s === "done" ? [...list].sort((a, b) => lastAtOf(b) - lastAtOf(a)) : list;
+  };
+  const activeTab = mobileTab ?? "pending";
 
   return (
     <div className="min-h-screen bg-white">
@@ -227,9 +270,56 @@ export default function FeedbackPage() {
           </div>
         )}
 
+        {/* 검색 + 휴대폰 탭 */}
+        {loaded && items.length > 0 && (
+          <>
+            <div className="flex items-center gap-2 mb-3">
+              <div className="relative flex-1 sm:flex-none sm:w-80">
+                <span className="material-symbols-outlined absolute left-3 top-1/2 -translate-y-1/2 text-gray-400 text-lg pointer-events-none">search</span>
+                <input
+                  value={query}
+                  onChange={e => setQuery(e.target.value)}
+                  placeholder="번호나 내용으로 찾기 (예: 40, 옵션)"
+                  className="w-full border border-gray-200 rounded-xl pl-10 pr-9 py-2.5 text-sm bg-gray-50 focus:outline-none focus:ring-2 focus:ring-purple-500"
+                />
+                {query && (
+                  <button onClick={() => setQuery("")} aria-label="지우기"
+                    className="absolute right-2 top-1/2 -translate-y-1/2 w-6 h-6 rounded-full bg-gray-300 text-white text-xs flex items-center justify-center hover:bg-gray-400">✕</button>
+                )}
+              </div>
+              {q && <span className="text-xs text-gray-500 whitespace-nowrap">{filtered.length}건 찾음</span>}
+            </div>
+
+            {!q && (
+              <div className="md:hidden flex gap-1.5 mb-3">
+                {COLUMNS.map(col => {
+                  const active = activeTab === col.key;
+                  const dot = items.some(i => i.status === col.key && needsLook(i, isAdmin));
+                  return (
+                    <button key={col.key} onClick={() => setMobileTab(col.key)}
+                      className={`relative flex-1 flex items-center justify-center gap-1.5 py-2.5 rounded-xl text-[13px] font-bold border whitespace-nowrap transition-colors ${
+                        active ? "bg-white border-purple-400 text-purple-700 shadow-sm" : "bg-gray-50 border-gray-200 text-gray-500"
+                      }`}>
+                      <span className={`w-2 h-2 rounded-full ${col.dot}`} />
+                      {col.label}
+                      <span className={`font-medium ${active ? "text-purple-400" : "text-gray-400"}`}>{counts[col.key]}</span>
+                      {dot && <span className="absolute top-1.5 right-2 w-2 h-2 rounded-full bg-amber-500" />}
+                    </button>
+                  );
+                })}
+              </div>
+            )}
+          </>
+        )}
+
         {/* 칸반 보드 */}
         {!loaded ? (
           <div className="text-center text-gray-400 py-16">불러오는 중…</div>
+        ) : q && filtered.length === 0 ? (
+          <div className="bg-white rounded-2xl border border-gray-200 p-8 text-center">
+            <div className="text-sm font-semibold text-gray-700 mb-1">&lsquo;{query.trim()}&rsquo;에 맞는 건의가 없어요</div>
+            <button onClick={() => setQuery("")} className="text-xs text-purple-600 hover:underline">검색 지우기</button>
+          </div>
         ) : items.length === 0 ? (
           <div className="bg-white rounded-2xl border border-gray-200 shadow-sm p-10 text-center">
             <div className="text-5xl mb-3">📭</div>
@@ -243,7 +333,14 @@ export default function FeedbackPage() {
         ) : (
           <div className="grid grid-cols-1 md:grid-cols-3 gap-3">
             {COLUMNS.map(col => {
-              const list = byStatus(col.key);
+              const all = columnList(col.key);
+              // 완료 칸은 최근 몇 건만 — 문의자 답글이 마지막인 건(답을 기다리는 건)은 오래돼도 항상 보임. 검색 중엔 전부
+              const folded = col.key === "done" && !q && !showAllDone;
+              const list = folded ? all.filter((it, i) => i < DONE_PREVIEW || it.lastReplyBy === "user") : all;
+              const hiddenCount = all.length - list.length;
+              const canToggle = col.key === "done" && !q && (showAllDone ? all.length > DONE_PREVIEW : hiddenCount > 0);
+              // 휴대폰에선 고른 탭의 칸만 (검색 중엔 결과가 있는 칸 모두)
+              const mobileHidden = q ? all.length === 0 : activeTab !== col.key;
               return (
                 <div
                   key={col.key}
@@ -256,17 +353,17 @@ export default function FeedbackPage() {
                     setDragOver(null);
                     if (id) handleSetStatus(id, col.key);
                   }}
-                  className={`rounded-2xl p-2.5 min-h-[120px] transition-colors ${dragOver === col.key ? "bg-blue-50 ring-2 ring-blue-300" : "bg-gray-50/70"}`}
+                  className={`rounded-2xl p-2.5 min-h-[120px] transition-colors ${dragOver === col.key ? "bg-blue-50 ring-2 ring-blue-300" : "bg-gray-50/70"} ${mobileHidden ? "hidden md:block" : ""}`}
                 >
-                  <div className={`flex items-center gap-1.5 px-1.5 py-1 mb-2 text-xs font-bold ${col.head}`}>
+                  <div className={`items-center gap-1.5 px-1.5 py-1 mb-2 text-xs font-bold ${col.head} ${q ? "flex" : "hidden md:flex"}`}>
                     <span className={`w-2 h-2 rounded-full ${col.dot}`} />
                     {col.label}
-                    <span className="text-gray-400 font-medium">{list.length}</span>
+                    <span className="text-gray-400 font-medium">{all.length}</span>
                   </div>
                   <div className="space-y-2">
                     {list.map(item => {
                       const preview = item.thread[0]?.text || item.text || (item.thread[0]?.image ? "📷 사진" : "(내용 없음)");
-                      const lastAt = item.thread[item.thread.length - 1]?.createdAt || item.createdAt;
+                      const lastAt = lastAtOf(item);
                       return (
                         <div
                           key={item.id}
@@ -304,6 +401,13 @@ export default function FeedbackPage() {
                     })}
                     {list.length === 0 && (
                       <div className="text-center text-[11px] text-gray-300 py-4">{isAdmin ? "여기로 카드를 끌어 옮기세요" : "없음"}</div>
+                    )}
+                    {canToggle && (
+                      <button onClick={() => setShowAllDone(v => !v)}
+                        className="w-full flex items-center justify-center gap-1 py-2.5 rounded-xl border border-dashed border-gray-300 bg-white text-[12px] font-semibold text-gray-500 hover:border-blue-300 hover:text-blue-600 whitespace-nowrap transition-colors">
+                        <span className="material-symbols-outlined text-[16px]">{showAllDone ? "expand_less" : "expand_more"}</span>
+                        {showAllDone ? "접기" : `지난 완료 ${hiddenCount}건 더 보기`}
+                      </button>
                     )}
                   </div>
                 </div>
