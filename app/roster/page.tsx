@@ -424,21 +424,44 @@ export default function RosterPage() {
     catch (e) { console.error("[roster] 여러 줄 삭제 실패:", e); setMsg("❌ 지우지 못한 줄이 있어요. 다시 해 주세요."); }
   };
 
-  /* 지금 보이는 표를 엑셀로 받기 */
+  /* 지금 보이는 표를 엑셀 장부로 받기 — 단지·동·호·면적·향·가격·메모·연락처 한 줄씩 (건의 #238) */
   const exportExcel = () => {
+    // 숫자만 있는 금액은 숫자 칸으로 (엑셀에서 정렬·합계 가능), 그 밖엔 글자 그대로
+    const num = (v?: string) => { const t = (v || "").replace(/,/g, "").trim(); return /^\d+(\.\d+)?$/.test(t) ? Number(t) : (v || ""); };
     const data = rows.map(r => {
       const v = view(r);
+      const p = r.prop;
+      const deal = p?.dealType || "";
+      const memo = [p?.memo, v.memo].map(x => (x || "").trim()).filter(Boolean).join(" / ");
       return {
-        "동": r.dong, "호수": r.ho, "층": floorOfRow(r, isShopComplex, byHundreds), "타입": v.unitType, "전용면적(㎡)": v.area, "향": v.direction,
-        "임대인": v.ownerName, "임대인 전화": v.ownerPhone, "공동명의": v.owner2Name, "공동명의 전화": v.owner2Phone, "임차인": v.tenantName, "임차인 전화": v.tenantPhone,
+        "단지": complexName, "동": r.dong, "호수": r.ho, "층": floorOfRow(r, isShopComplex, byHundreds),
+        "타입": v.unitType, "전용면적(㎡)": num(v.area), "향": v.direction,
+        "거래": deal,
+        "매매가(만원)": deal === "매매" ? num(p?.price) : "",
+        "전세가(만원)": deal === "전세" ? num(p?.price) : "",
+        "보증금(만원)": deal === "월세" ? num(p?.price) : "",
+        "월세(만원)": deal === "월세" ? num(p?.monthly) : "",
+        "메모": memo,
+        "임대인": v.ownerName, "임대인 전화": v.ownerPhone, "공동명의": v.owner2Name, "공동명의 전화": v.owner2Phone,
+        "임차인": v.tenantName, "임차인 전화": v.tenantPhone,
         "만기일": v.leaseEndDate, "등록 위치": [r.prop && "매물", r.contract && "만기", !r.prop && !r.contract && "명단"].filter(Boolean).join("·"),
-        "메모": v.memo,
       };
     });
     const ws = XLSX.utils.json_to_sheet(data);
+    // 칸 너비 — 내용 길이에 맞추되 메모는 넓게, 너무 길면 자름
+    const keys = data.length ? Object.keys(data[0]) : [];
+    ws["!cols"] = keys.map(k => {
+      const longest = Math.max(k.length * 2, ...data.map(d => String((d as Record<string, unknown>)[k] ?? "").length * 1.6));
+      return { wch: Math.min(Math.max(Math.ceil(longest), 6), k === "메모" ? 60 : 24) };
+    });
+    // 맨 윗줄 고정 + 칸마다 거르기(필터) 단추
+    if (keys.length) {
+      ws["!autofilter"] = { ref: XLSX.utils.encode_range({ s: { r: 0, c: 0 }, e: { r: data.length, c: keys.length - 1 } }) };
+      ws["!freeze"] = { xSplit: 0, ySplit: 1 };
+    }
     const wb = XLSX.utils.book_new();
-    XLSX.utils.book_append_sheet(wb, ws, "고객명단");
-    XLSX.writeFile(wb, `고객명단_${complexName.replace(/[\\/:*?"<>|]/g, "")}${dong !== "all" ? `_${dong}동` : ""}.xlsx`);
+    XLSX.utils.book_append_sheet(wb, ws, "장부");
+    XLSX.writeFile(wb, `장부_${complexName.replace(/[\\/:*?"<>|]/g, "")}${dong !== "all" ? `_${dong}동` : ""}.xlsx`);
   };
 
   /* 지금 보이는 표의 전화번호 → 폰 연락처 파일 (같은 번호는 1번만) */
@@ -502,8 +525,9 @@ export default function RosterPage() {
             </>
           ))}
           <button onClick={exportExcel} disabled={!rows.length}
-            className="px-3 py-2 rounded-lg text-xs font-semibold text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-slate-800 hover:bg-gray-200 dark:hover:bg-slate-700 flex items-center gap-1.5 disabled:opacity-40">
-            <span className="material-symbols-outlined text-base">download</span>엑셀로 받기
+            title="지금 보이는 단지 명단을 단지·동·호·가격·메모·연락처가 한 줄씩 들어간 엑셀 장부로 받아요"
+            className="px-3 py-2 rounded-lg text-xs font-semibold text-gray-700 dark:text-gray-300 bg-gray-100 dark:bg-slate-800 hover:bg-gray-200 dark:hover:bg-slate-700 flex items-center gap-1.5 whitespace-nowrap disabled:opacity-40">
+            <span className="material-symbols-outlined text-base">download</span>엑셀 장부 받기
           </button>
           <button onClick={exportContacts} disabled={!rows.length}
             title="지금 보이는 명단의 전화번호를 폰 연락처로 가져올 수 있는 파일을 받아요"
