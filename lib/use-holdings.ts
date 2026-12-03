@@ -108,7 +108,14 @@ export function useHoldings(
       if (u.bundle) return true; // 여러 호실 묶음 매물(611~613호)은 낱개 호실과 겹치므로 '보유'에 안 보임 (건의 #228)
       return sameBuilding(buildingKey(u.complex), bk) && unitFits(u.dong, dh.dong) && unitFits(u.ho, selfHo);
     };
-    const others = [...units.entries()].filter(([k, u]) => !isSelf(k, u)).map(([, u]) => {
+    // 같은 단지 안에서는 동 → 호수 낮은 순으로 (건의 #239)
+    const numOf = (s: string) => { const m = (s || "").match(/\d+/); return m ? Number(m[0]) : Number.MAX_SAFE_INTEGER; };
+    const byUnit = (a: { dong: string; ho: string }, b: { dong: string; ho: string }) =>
+      numOf(a.dong) - numOf(b.dong) || (a.dong || "").localeCompare(b.dong || "") ||
+      numOf(a.ho) - numOf(b.ho) || (a.ho || "").localeCompare(b.ho || "");
+    const sorted = [...units.entries()].sort(([, a], [, b]) =>
+      complexKey(a.complex).localeCompare(complexKey(b.complex)) || byUnit(a, b));
+    const others = sorted.filter(([k, u]) => !isSelf(k, u)).map(([, u]) => {
       // 같은 단지면 동·호수만, 다른 단지면 단지 이름도 함께
       const same = complexKey(u.complex) === ck;
       const unit = [u.dong && `${u.dong}동`, u.ho && `${u.ho}호`].filter(Boolean).join(" ");
@@ -116,7 +123,7 @@ export function useHoldings(
     });
     // 줄 나누기: 같은 단지는 호실만 한 줄, 다른 단지는 단지별로 한 줄씩 (건의 #212)
     const groups = new Map<string, { complex: string; same: boolean; units: string[] }>();
-    for (const [k, u] of units.entries()) {
+    for (const [k, u] of sorted) {
       if (isSelf(k, u)) continue;
       const gk = complexKey(u.complex);
       const unit = [u.dong && `${u.dong}동`, u.ho && `${u.ho}호`].filter(Boolean).join(" ") || u.name;
