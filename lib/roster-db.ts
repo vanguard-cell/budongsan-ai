@@ -90,17 +90,43 @@ function fromDoc(id: string, d: Record<string, unknown>): RosterUnit {
   };
 }
 
+/**
+ * 실시간 구독이 받아 둔 명단 — synced: 서버와 맞춰진 상태인지(기기 저장본만 보고 있는 게 아닌지).
+ * 매물·만기 저장 때 명단 전체를 서버에서 다시 읽으면 저장할 때마다 세대 수만큼 읽기가 나가
+ * Firebase 무료 한도가 바닥나고 저장도 느려졌음 → 맞춰진 구독본이 있으면 그걸 씀 (읽기 0건)
+ */
+const liveRoster = new Map<string, { list: RosterUnit[]; synced: boolean }>();
+
 export function subscribeRoster(agencyId: string, onChange: (list: RosterUnit[]) => void): Unsubscribe {
   return sharedSubscribe(`roster:${agencyId}`, (onChange: (list: RosterUnit[]) => void, failed: (empty: RosterUnit[]) => void) => {
-    return onSnapshot(
+    const unsub = onSnapshot(
       col(agencyId),
-      snap => onChange(snap.docs.map(d => fromDoc(d.id, d.data() as Record<string, unknown>))),
+      // 서버와 맞춰졌는지(fromCache) 바뀔 때도 알림을 받되, 세대 내용이 그대로면 화면에는 다시 보내지 않음
+      { includeMetadataChanges: true },
+      snap => {
+        const prev = liveRoster.get(agencyId);
+        const synced = !snap.metadata.fromCache;
+        if (prev && snap.docChanges().length === 0) { prev.synced = synced; return; }
+        const list = snap.docs.map(d => fromDoc(d.id, d.data() as Record<string, unknown>));
+        liveRoster.set(agencyId, { list, synced });
+        onChange(list);
+      },
       err => {
         console.error("[roster] subscribe 실패:", err);
+        liveRoster.delete(agencyId);
         failed([]);
       },
     );
+    return () => { liveRoster.delete(agencyId); unsub(); };
   }, onChange);
+}
+
+/** 명단 전체 — 서버와 맞춰진 구독본이 있으면 그대로(읽기 0건), 없으면 서버에서 읽음 */
+async function rosterNow(agencyId: string): Promise<RosterUnit[]> {
+  const live = liveRoster.get(agencyId);
+  if (live?.synced) return live.list;
+  const snap = await getDocs(col(agencyId));
+  return snap.docs.map(d => fromDoc(d.id, d.data() as Record<string, unknown>));
 }
 
 /** 한 칸만 고치기 (표에서 바로 쓰기) */
@@ -136,11 +162,10 @@ type KeepSrc = { address: string; dong?: string; ho?: string; unitType?: string;
  * 명단에 같은 단지·동·호수가 이미 있으면 새로 만들지 않고, 비어 있는 칸(이름·연락처·만기일 등)만 채워 넣는다.
  */
 export async function keepUnitsInRoster(agencyId: string, list: KeepSrc[]): Promise<void> {
-  const snap = await getDocs(col(agencyId));
   const have = new Map<string, { id: string; v: Partial<RosterUnit> }>();
-  for (const d of snap.docs) {
-    const v = d.data() as Partial<RosterUnit>;
-    have.set(unitKey(String(v.complex || ""), String(v.dong || ""), String(v.ho || "")), { id: d.id, v });
+  for (const u of await rosterNow(agencyId)) {
+    // 복사본 — 아래에서 채운 칸을 표시하느라 고치므로, 화면들이 같이 쓰는 구독본은 건드리지 않게
+    have.set(unitKey(u.complex, u.dong, u.ho), { id: u.id, v: { ...u } });
   }
   const add: Omit<RosterUnit, "id">[] = [];
   const fills: { id: string; data: Record<string, string> }[] = [];
@@ -200,11 +225,9 @@ export async function syncPeopleToRoster(agencyId: string, c: KeepSrc, clearEmpt
     else if (clearEmpty && explicit[k] === "") data[k] = "";
   }
   if (!Object.keys(data).length) return;
-  const snap = await getDocs(col(agencyId));
-  for (const d of snap.docs) {
-    const v = d.data() as Partial<RosterUnit>;
-    if (unitKey(String(v.complex || ""), String(v.dong || ""), String(v.ho || "")) === key) {
-      await setDoc(doc(col(agencyId), d.id), { ...data, updatedAt: serverTimestamp() }, { merge: true });
+  for (const u of await rosterNow(agencyId)) {
+    if (unitKey(u.complex, u.dong, u.ho) === key) {
+      await setDoc(doc(col(agencyId), u.id), { ...data, updatedAt: serverTimestamp() }, { merge: true });
       return;
     }
   }

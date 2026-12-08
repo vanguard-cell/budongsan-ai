@@ -212,7 +212,8 @@ export default function PropertiesPage() {
     }
     const isEdit = properties.some(x => x.id === p.id);
     await saveProperty(user.agencyId, p);
-    try { await syncPeopleToRoster(user.agencyId, p); } catch (e) { console.warn("[properties] 명단 반영 실패:", e); }
+    // 고객명단 반영은 기다리지 않음 — 저장 창이 바로 닫히게
+    syncPeopleToRoster(user.agencyId, p).catch(e => console.warn("[properties] 명단 반영 실패:", e));
     recordFeatureUse(user.uid, isEdit ? "prop_edit" : "prop_add");
     return true;
   };
