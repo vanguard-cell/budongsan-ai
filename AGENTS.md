@@ -17,5 +17,6 @@ This version has breaking changes — APIs, conventions, and file structure may 
 
 - 화면(`app/`): dashboard 홈 · properties 매물 관리 · expiry 만기 관리 · customers 매수자 등록 · schedule 스케줄 · sales 매출 관리 · team 직원 관리 · feedback 건의함 · more 백업·설정 · search 통합 검색 · ai-content AI 매물 글 · roster 고객명단 · market-price 실거래 최고가 · insights 인사이트 · admin 유저 관리. 메뉴 구성은 `app/BottomNav.tsx`.
 - 데이터: Firebase Firestore(서울 리전). 읽고 쓰는 함수는 `lib/*-db.ts`, 권한 규칙은 `firestore.rules`.
+- 고객명단(`agencies/{id}/roster`, 2만 세대 이상)은 기기에 저장해 두고 바뀐 세대만 받는다(`lib/roster-db.ts`·`lib/roster-local.ts`). 명단 문서는 **반드시 `lib/roster-db.ts` 함수로만 쓰고**(`updatedAt: serverTimestamp()` 필수), 명단 전체를 `getDocs`·`onSnapshot`으로 새로 읽는 코드를 만들지 말 것 — 열 때마다 2만 건씩 읽혀 Firebase 무료 한도(하루 5만 건)를 넘는다. 명단이 필요하면 `subscribeRoster`/`useRosterSnap`을 쓴다.
 - 서버 API: `app/api/*/route.ts` (AI 글 생성·사진 분석·카톡 파싱·시세·단지 검색 등).
 - `scripts/` — 건의함 조회·답변·상태 변경용 관리자 스크립트(서비스 계정 키 필요, 키는 커밋 금지).

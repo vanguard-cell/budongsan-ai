@@ -4,6 +4,7 @@ import { useAuth } from "@/lib/auth-context";
 import {
   BACKUP_COLLECTIONS, BACKUP_LABELS, backupNow, countBackup, lastBackupAt, parseBackup, restoreBackup,
 } from "@/lib/backup";
+import { markRosterReset } from "@/lib/roster-db";
 
 const STALE_DAYS = 7;
 const subscribeNoop = () => () => {};
@@ -64,6 +65,8 @@ export default function BackupCard() {
       // 되살리기 전 지금 상태도 한 번 받아 둠 (되살리기를 되돌릴 수 있게)
       await backupNow(user.agencyId);
       const n = await restoreBackup(user.agencyId, b);
+      // 되살린 고객명단은 옛 저장 시각이라 '바뀐 세대'로 안 잡힘 → 모든 기기가 명단 전체를 다시 받게 표시
+      if (c.roster > 0) await markRosterReset(user.agencyId).catch(e => console.warn("[restore] 고객명단 다시 받기 표시 실패:", e));
       setRev(r => r + 1);
       setMsg(`✅ ${n}건을 백업 내용으로 되살렸어요. (되살리기 직전 상태도 백업 파일로 받아 뒀어요)`);
     } catch (e) {

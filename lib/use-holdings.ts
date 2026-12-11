@@ -2,9 +2,9 @@
 
 /** 같은 전화번호 주인이 가진 호실 수 — 내 매물·만기 관리·고객명단을 합쳐서 셈 (저장된 데이터는 바꾸지 않고 보여주기만 함, 건의 #212) */
 
-import { useEffect, useMemo, useState } from "react";
-import { useAuth } from "./auth-context";
-import { subscribeRoster, unitKey, complexKey, complexOf, dongHoOf, type RosterUnit } from "./roster-db";
+import { useMemo } from "react";
+import { unitKey, complexKey, complexOf, dongHoOf } from "./roster-db";
+import { useRosterSnap, perSnap } from "./use-roster-unique";
 import { complexShortName } from "./address";
 
 interface UnitLike { address?: string; dong?: string; ho?: string; status?: string }
@@ -53,42 +53,57 @@ export const unitFits = (a: string, b: string): boolean => {
   return false;
 };
 
+type HoldInfo = { complex: string; dong: string; ho: string; name: string; bundle: boolean };
+
+/** 주소·동·호 → 호실 키와 보여줄 정보 */
+function holdInfo(address: string, dong?: string, ho?: string): { key: string; info: HoldInfo } {
+  const dh = dongHoOf(address, dong, ho);
+  const complex = complexOf(address, dong, ho);
+  const key = unitKey(complex, dh.dong, dh.ho);
+  const name = [complex, dh.dong && `${dh.dong}동`, dh.ho && `${dh.ho}호`].filter(Boolean).join(" ");
+  return { key, info: { complex, dong: dh.dong, ho: dh.ho, name: name || address, bundle: isBundleUnit(address, ho) } };
+}
+
+/** 고객명단 쪽 [전화 숫자, 호실 키, 호실 정보] — 명단 묶음마다 한 번만 계산 (매물을 고칠 때마다 명단 2만 세대를 다시 계산하지 않게) */
+const rosterHolds = perSnap(list => {
+  const out: [string, string, HoldInfo][] = [];
+  for (const u of list) {
+    const d1 = digitsOf(u.ownerPhone), d2 = digitsOf(u.owner2Phone);
+    if (d1.length < 9 && d2.length < 9) continue;
+    const { key, info } = holdInfo(u.complex, u.dong, u.ho);
+    if (d1.length >= 9) out.push([d1, key, info]);
+    if (d2.length >= 9) out.push([d2, key, info]);
+  }
+  return out;
+});
+
 /** (전화번호) → { count: 보유 호실 수, label: 마우스 올리면 보이는 목록 }. 1건이면 count 1. */
 export function useHoldings(
   properties: (UnitLike & { ownerPhone?: string; extraContacts?: { phone?: string }[] })[],
   contracts: (UnitLike & { landlordPhone?: string })[],
 ): (phone?: string, address?: string, dong?: string, ho?: string, phone2?: string) => { count: number; label: string; others: string[]; lines: string[] } {
-  const { user } = useAuth();
-  const [roster, setRoster] = useState<RosterUnit[]>([]);
-  useEffect(() => {
-    if (!user?.agencyId) return;
-    return subscribeRoster(user.agencyId, setRoster);
-  }, [user?.agencyId]);
+  const snap = useRosterSnap();
 
   const map = useMemo(() => {
-    const m = new Map<string, Map<string, { complex: string; dong: string; ho: string; name: string; bundle: boolean }>>(); // 전화 숫자 → (호실 키 → 호실 정보)
+    const m = new Map<string, Map<string, HoldInfo>>(); // 전화 숫자 → (호실 키 → 호실 정보)
+    const put = (d: string, key: string, info: HoldInfo) => {
+      if (!m.has(d)) m.set(d, new Map());
+      m.get(d)!.set(key, info);
+    };
     const add = (phone: string | undefined, address: string, dong?: string, ho?: string) => {
       const d = digitsOf(phone);
       if (d.length < 9) return;
-      const dh = dongHoOf(address, dong, ho);
-      const complex = complexOf(address, dong, ho);
-      const key = unitKey(complex, dh.dong, dh.ho);
-      const name = [complex, dh.dong && `${dh.dong}동`, dh.ho && `${dh.ho}호`].filter(Boolean).join(" ");
-      const info = { complex, dong: dh.dong, ho: dh.ho, name: name || address, bundle: isBundleUnit(address, ho) };
-      if (!m.has(d)) m.set(d, new Map());
-      m.get(d)!.set(key, info);
+      const { key, info } = holdInfo(address, dong, ho);
+      put(d, key, info);
     };
     for (const p of properties) if (p.status !== "closed") {
       add(p.ownerPhone, p.address || "", p.dong, p.ho);
       for (const x of (p.extraContacts || []).slice(0, 2)) add(x?.phone, p.address || "", p.dong, p.ho); // 공동명의 등 추가 전화 (건의 #214)
     }
     for (const c of contracts) if (c.status !== "closed") add(c.landlordPhone, c.address || "", c.dong, c.ho);
-    for (const u of roster) {
-      add(u.ownerPhone, u.complex, u.dong, u.ho);
-      add(u.owner2Phone, u.complex, u.dong, u.ho);
-    }
+    for (const [d, key, info] of rosterHolds(snap)) put(d, key, info);
     return m;
-  }, [properties, contracts, roster]);
+  }, [properties, contracts, snap]);
 
   return (phone, address, dong, ho, phone2) => {
     const m1 = map.get(digitsOf(phone));
