@@ -119,7 +119,9 @@ export default function ContractProgressModal({ property, onClose, onSave }: {
               accent="orange"
               placeholder="만기일 선택"
             />
-            <div>
+            {/* 중개 수수료 입력은 매출 관리로 옮김 (건의 #242) — 기존 값은 그대로 저장됨 */}
+            <p className="text-[11px] text-emerald-700">💵 중개 수수료는 <b>매출 관리</b> 화면의 [매출 입력]에서 적어요</p>
+            <div className="hidden">
               <label className="block text-sm font-medium text-emerald-700 mb-1">💵 중개 수수료 (만원)</label>
               <input type="text" inputMode="numeric" value={form.commission}
                 onChange={e => set("commission", e.target.value.replace(/\D/g, ""))}

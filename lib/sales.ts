@@ -13,6 +13,22 @@
 import { emptyProperty, type Property, type DealType } from "./properties-db";
 import type { Contract } from "@/app/expiry/contracts";
 import { kstDateStr } from "@/lib/kst";
+import type { ManualSale } from "./sales-db";
+
+/** 매출 관리에서 직접 입력한 매출 → 집계용 Property 형태 (id 앞에 "manual:") */
+export const MANUAL_PREFIX = "manual:";
+function manualToSalesProperty(m: ManualSale): Property {
+  return {
+    ...emptyProperty(),
+    id: MANUAL_PREFIX + m.id,
+    address: m.title || "직접 입력",
+    dealType: m.dealType || "매매",
+    commission: m.commission || "",
+    salesHidden: !!m.hidden,
+    balanceDate: m.date || "",
+    status: "closed",
+  };
+}
 
 /** 만기로 이전된 계약을 매출 집계용 Property 형태로 변환 (commission·잔금일 보존) */
 function contractToSalesProperty(c: Contract): Property {
@@ -49,7 +65,7 @@ const emptyStats = (): SalesStats => ({
   allMonths: [], count: 0, avgPerDeal: 0,
 });
 
-export function computeSalesStats(properties: Property[], contracts: Contract[] = []): SalesStats {
+export function computeSalesStats(properties: Property[], contracts: Contract[] = [], manual: ManualSale[] = []): SalesStats {
   const stats = emptyStats();
   const thisMonth = kstDateStr().slice(0, 7); // YYYY-MM
   const thisYear  = kstDateStr().slice(0, 4); // YYYY
@@ -66,6 +82,10 @@ export function computeSalesStats(properties: Property[], contracts: Contract[] 
     (a || "").replace(/제\s*\d+\s*층|제|블럭|블록/g, "").replace(/[\s()\-]/g, "").toLowerCase();
   const commOf = (p: Property) => parseInt((p.commission || "0").replace(/\D/g, ""), 10) || 0;
   const dedup = new Map<string, Property>();
+  for (const m of manual) {   // 직접 입력한 매출은 건마다 따로 (주소가 같아도 합치지 않음)
+    const p = manualToSalesProperty(m);
+    if (commOf(p) > 0 && p.balanceDate) dedup.set(p.id, p);
+  }
   for (const p of all) {
     if (commOf(p) === 0 || !p.balanceDate) continue;
     const key = `${normAddr(p.address)}|${p.dealType || ""}`;

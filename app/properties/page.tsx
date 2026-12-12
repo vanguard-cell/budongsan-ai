@@ -18,6 +18,7 @@ import { moveToContract, subscribeContracts } from "@/lib/contracts-db";
 import { subscribeCustomers } from "@/lib/customers-db";
 import type { Customer } from "@/app/customers/customer-types";
 import { computeSalesStats } from "@/lib/sales";
+import { subscribeManualSales, type ManualSale } from "@/lib/sales-db";
 import Link from "next/link";
 import PropertiesUploadModal, { type PropMergeStrategy } from "./PropertiesUploadModal";
 import ExportModal from "../ExportModal";
@@ -60,6 +61,7 @@ export default function PropertiesPage() {
   const [schedules, setSchedules] = useState<Schedule[]>([]);
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [contracts, setContracts] = useState<Contract[]>([]);  // 만기로 이전된 계약 (매출 집계 보존용)
+  const [manualSales, setManualSales] = useState<ManualSale[]>([]);  // 직접 입력한 매출 (건의 #242)
   const holdingOf = useHoldings(properties, contracts);  // 같은 전화번호 주인의 보유 호실 수 (건의 #212)
   const [loaded, setLoaded] = useState(false);
   const [editing, setEditing] = useState<Property | null>(null);
@@ -183,8 +185,9 @@ export default function PropertiesPage() {
     const u2 = subscribeSchedules(user.agencyId, setSchedules);
     const u3 = subscribeCustomers(user.agencyId, setCustomers);
     const u4 = subscribeContracts(user.agencyId, setContracts);  // 만기 계약 — 매출 집계에 포함
+    const u6 = subscribeManualSales(user.agencyId, setManualSales);  // 매출 관리에서 직접 입력한 매출 (건의 #242)
     const u5 = subscribeComplexInfo(user.agencyId, setComplexInfoMap);  // 단지 사용승인일·세대수 (프린트용)
-    return () => { u1(); u2(); u3(); u4(); u5(); };
+    return () => { u1(); u2(); u3(); u4(); u5(); u6(); };
   }, [user]);
 
   // 필터·정렬·검색·탭 변경 시 1페이지로 리셋
@@ -630,7 +633,7 @@ export default function PropertiesPage() {
   // 수수료 매출 요약 — 내 매물 + 만기로 이전된 계약(contracts)을 함께 집계
   // (만기로 보내도 매출에서 빠지지 않도록 — 어머니 피드백 버그픽스)
   const commissionStats = useMemo(() => {
-    const s = computeSalesStats(properties, contracts);
+    const s = computeSalesStats(properties, contracts, manualSales);
     return {
       thisMonthTotal: s.thisMonth,
       pendingTotal: s.pending,
@@ -639,7 +642,7 @@ export default function PropertiesPage() {
       allMonths: s.allMonths,
       byMonth: s.byMonth,        // YYYY-MM → 매출 — sparkline용
     };
-  }, [properties, contracts]);
+  }, [properties, contracts, manualSales]);
 
   if (authLoading || !user) return <div className="min-h-screen flex items-center justify-center text-gray-400 text-sm">불러오는 중…</div>;
 
@@ -916,7 +919,7 @@ export default function PropertiesPage() {
                 {commissionStats.allMonths.length === 0 ? (
                   <p className="text-[11px] text-emerald-700 dark:text-emerald-300 leading-relaxed flex items-center gap-1.5">
                     <span className="material-symbols-outlined text-sm">lightbulb</span>
-                    [계약 정보 수정]에서 <b>수수료</b>와 <b>잔금일</b>을 입력하면 자동 집계됩니다
+                    <b>매출 관리</b>의 [매출 입력]에서 <b>수수료</b>를 적으면 자동 집계됩니다
                   </p>
                 ) : (
                   <p className="text-[11px] text-gray-500 dark:text-gray-400 flex items-center gap-1.5">

@@ -13,6 +13,7 @@ import { useAuth, recordFeatureUse } from "@/lib/auth-context";
 import { subscribeCustomers } from "@/lib/customers-db";
 import { subscribeProperties, type Property } from "@/lib/properties-db";
 import { subscribeContracts } from "@/lib/contracts-db";
+import { subscribeManualSales, type ManualSale } from "@/lib/sales-db";
 import type { Contract } from "@/app/expiry/contracts";
 import { computeSalesStats, fmtNum } from "@/lib/sales";
 import { effectiveStage, STAGE_FLOW, STAGE_META, type Customer } from "@/app/customers/customer-types";
@@ -25,6 +26,7 @@ export default function InsightsPage() {
   const [customers, setCustomers] = useState<Customer[]>([]);
   const [properties, setProperties] = useState<Property[]>([]);
   const [contracts, setContracts] = useState<Contract[]>([]);
+  const [manualSales, setManualSales] = useState<ManualSale[]>([]);
   const [loaded, setLoaded] = useState(false);
   const [period, setPeriod] = useState<Period | null>(null);   // 활동·실패사유 기간
 
@@ -34,10 +36,11 @@ export default function InsightsPage() {
     const u1 = subscribeCustomers(user.agencyId, list => { setCustomers(list); setLoaded(true); });
     const u2 = subscribeProperties(user.agencyId, setProperties);
     const u3 = subscribeContracts(user.agencyId, setContracts);
-    return () => { u1(); u2(); u3(); };
+    const u4 = subscribeManualSales(user.agencyId, setManualSales);   // 직접 입력한 매출 (건의 #242)
+    return () => { u1(); u2(); u3(); u4(); };
   }, [user]);
 
-  const sales = useMemo(() => computeSalesStats(properties, contracts), [properties, contracts]);
+  const sales = useMemo(() => computeSalesStats(properties, contracts, manualSales), [properties, contracts, manualSales]);
 
   // 기간 칩 — 매출 월 + 고객 활동 이벤트가 있는 월
   const months = useMemo(() => {
