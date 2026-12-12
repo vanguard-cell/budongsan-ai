@@ -115,3 +115,61 @@ export default function CommissionCalculator({ onClose, onUse }: {
     </div>
   );
 }
+
+/* 매출 입력 창 안에 넣는 수수료 계산 칸 (건의 #242) — 금액을 적으면 법정 수수료를 보여주고 [이 금액 넣기] */
+export function InlineCommissionCalc({ dealType, onApply }: {
+  dealType: DealType;
+  onApply: (fee: number) => void;
+}) {
+  const [kind, setKind] = useState<Kind>("주택");
+  const [price, setPrice] = useState("");
+  const [monthly, setMonthly] = useState("");
+  const [small, setSmall] = useState(true);
+
+  const result = calcLegalCommission({
+    propertyType: KIND_TO_TYPE[kind],
+    dealType,
+    price,
+    monthly: dealType === "월세" ? monthly : "",
+    area: kind === "오피스텔" ? (small ? "84" : "100") : "",
+  });
+
+  const chip = (on: boolean) =>
+    `whitespace-nowrap flex-1 py-1.5 rounded-lg text-xs font-semibold border ${on ? "bg-emerald-600 border-emerald-600 text-white" : "border-emerald-200 dark:border-emerald-800 bg-white dark:bg-slate-800 text-gray-600 dark:text-gray-300"}`;
+  const input = "w-full border border-emerald-200 dark:border-emerald-800 rounded-lg px-2.5 py-2 text-sm bg-white dark:bg-slate-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-emerald-400";
+
+  return (
+    <div className="mt-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 p-2.5 space-y-2 text-xs text-emerald-800 dark:text-emerald-300">
+      <div className="font-semibold">수수료 계산해서 넣기</div>
+      <div className="flex gap-1">
+        {(["주택", "오피스텔", "상가·토지"] as Kind[]).map(k => (
+          <button key={k} type="button" onClick={() => setKind(k)} className={chip(kind === k)}>{k}</button>
+        ))}
+      </div>
+      {kind === "오피스텔" && (
+        <div className="flex gap-1">
+          <button type="button" onClick={() => setSmall(true)} className={chip(small)}>85㎡ 이하</button>
+          <button type="button" onClick={() => setSmall(false)} className={chip(!small)}>85㎡ 넘음</button>
+        </div>
+      )}
+      <div className={dealType === "월세" ? "grid grid-cols-2 gap-1.5" : ""}>
+        <input type="text" inputMode="numeric" value={price} onChange={e => setPrice(e.target.value.replace(/\D/g, ""))}
+          placeholder={dealType === "매매" ? "매매 금액 (만원)" : "보증금 (만원)"} className={input} />
+        {dealType === "월세" && (
+          <input type="text" inputMode="numeric" value={monthly} onChange={e => setMonthly(e.target.value.replace(/\D/g, ""))}
+            placeholder="월세 (만원)" className={input} />
+        )}
+      </div>
+      {Number(price) > 0 && <div className="text-gray-500">{formatManToKorean(Number(price))}</div>}
+      {result ? (
+        <div className="flex items-center justify-between gap-2">
+          <div>법정 수수료(최대) <b>{fmt(result.fee)}만원</b> <span className="text-emerald-600">(부가세 별도)</span></div>
+          <button type="button" onClick={() => onApply(Math.round(result.fee))}
+            className="whitespace-nowrap shrink-0 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-medium">이 금액 넣기</button>
+        </div>
+      ) : (
+        <div className="text-gray-500">거래 금액을 적으면 수수료가 바로 나와요</div>
+      )}
+    </div>
+  );
+}

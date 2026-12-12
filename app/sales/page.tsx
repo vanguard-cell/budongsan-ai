@@ -28,7 +28,7 @@ import KoreanDatePicker from "@/app/KoreanDatePicker";
 import type { DealType } from "@/lib/properties-db";
 import PeriodPicker, { type Period, periodLabel } from "@/app/components/PeriodPicker";
 import { kstDateStr } from "@/lib/kst";
-import CommissionCalculator from "./CommissionCalculator";
+import CommissionCalculator, { InlineCommissionCalc } from "./CommissionCalculator";
 
 export default function SalesPage() {
   const router = useRouter();
@@ -464,6 +464,7 @@ function SaleFormModal({ target, manual, pendingDeals, preset, onClose, onSave }
                 className="whitespace-nowrap px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-medium">이 금액 넣기</button>
             </div>
           )}
+          {!legal && <InlineCommissionCalc dealType={deal ? deal.dealType : dealType} onApply={fee => setCommission(String(fee))} />}
         </div>
 
         <div className="flex gap-2 pt-1">
