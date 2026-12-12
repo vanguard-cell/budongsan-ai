@@ -28,6 +28,7 @@ import KoreanDatePicker from "@/app/KoreanDatePicker";
 import type { DealType } from "@/lib/properties-db";
 import PeriodPicker, { type Period, periodLabel } from "@/app/components/PeriodPicker";
 import { kstDateStr } from "@/lib/kst";
+import CommissionCalculator from "./CommissionCalculator";
 
 export default function SalesPage() {
   const router = useRouter();
@@ -38,6 +39,8 @@ export default function SalesPage() {
   const [period, setPeriod] = useState<Period | null>(null);   // 선택 기간 (월/년)
   const [manual, setManual] = useState<ManualSale[]>([]);       // 직접 입력한 매출 (건의 #242)
   const [editing, setEditing] = useState<Property | "new" | null>(null);   // 매출 입력·수정 창
+  const [showCalc, setShowCalc] = useState(false);   // 중개 수수료 계산기
+  const [preset, setPreset] = useState<{ commission: string; dealType: DealType } | null>(null);   // 계산기 → 매출 입력
 
   useEffect(() => {
     if (!authLoading && !user) router.replace("/login?redirect=/sales");
@@ -179,6 +182,13 @@ export default function SalesPage() {
             >
               <span className="material-symbols-outlined text-base">add</span>
               매출 입력
+            </button>
+            <button
+              onClick={() => setShowCalc(true)}
+              className="whitespace-nowrap px-3.5 py-2 rounded-xl border border-emerald-300 dark:border-emerald-700 text-emerald-700 dark:text-emerald-300 text-sm font-semibold hover:bg-emerald-50 dark:hover:bg-emerald-950/30 transition-colors flex items-center gap-1"
+            >
+              <span className="material-symbols-outlined text-base">calculate</span>
+              수수료 계산기
             </button>
             <button
               onClick={loadSamples}
@@ -333,8 +343,15 @@ export default function SalesPage() {
           target={editing === "new" ? null : editing}
           manual={manual}
           pendingDeals={pendingDeals}
-          onClose={() => setEditing(null)}
+          preset={editing === "new" ? preset : null}
+          onClose={() => { setEditing(null); setPreset(null); }}
           onSave={saveSale}
+        />
+      )}
+      {showCalc && (
+        <CommissionCalculator
+          onClose={() => setShowCalc(false)}
+          onUse={(fee, dt) => { setPreset({ commission: String(fee), dealType: dt }); setShowCalc(false); setEditing("new"); }}
         />
       )}
     </div>
@@ -348,10 +365,12 @@ type SaleFormResult =
   | { kind: "deal"; id: string; commission: string };
 
 /* 매출 입력·수정 창 (건의 #242) — 계약 매물에 수수료 적기 / 직접 입력 */
-function SaleFormModal({ target, manual, pendingDeals, onClose, onSave }: {
+function SaleFormModal({ target, manual, pendingDeals, preset, onClose, onSave }: {
   target: Property | null;               // null = 새로 입력, 아니면 명세에서 누른 건
   manual: ManualSale[];
   pendingDeals: Property[];
+  preset?: { commission: string; dealType: DealType } | null;   // 수수료 계산기에서 넘어온 값
+
   onClose: () => void;
   onSave: (r: SaleFormResult) => Promise<void>;
 }) {
@@ -359,9 +378,9 @@ function SaleFormModal({ target, manual, pendingDeals, onClose, onSave }: {
   const m = manualId ? manual.find(x => x.id === manualId) : undefined;
   const [dealId, setDealId] = useState<string>(target && !manualId ? target.id : "");   // 계약 매물 고른 경우
   const [date, setDate] = useState(m?.date || kstDateStr());
-  const [dealType, setDealType] = useState<DealType>(m?.dealType || "매매");
+  const [dealType, setDealType] = useState<DealType>(m?.dealType || preset?.dealType || "매매");
   const [title, setTitle] = useState(m?.title || "");
-  const [commission, setCommission] = useState((target?.commission || "").replace(/\D/g, ""));
+  const [commission, setCommission] = useState((target?.commission || preset?.commission || "").replace(/\D/g, ""));
   const [saving, setSaving] = useState(false);
 
   const deal = target && !manualId ? target : pendingDeals.find(p => p.id === dealId);
