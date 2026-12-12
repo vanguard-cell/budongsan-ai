@@ -457,11 +457,19 @@ function SaleFormModal({ target, manual, pendingDeals, preset, onClose, onSave }
             onChange={e => setCommission(e.target.value.replace(/\D/g, ""))}
             placeholder="300"
             className="w-full border border-emerald-200 rounded-xl px-3 py-2.5 text-sm bg-white dark:bg-slate-800 dark:text-gray-100 focus:outline-none focus:ring-2 focus:ring-emerald-400" />
+          {Number(commission) > 0 && (
+            <div className="mt-1 text-xs text-gray-500">부가세 10% {(Number(commission) / 10).toLocaleString()}만원 · 부가세 포함 {(Math.round(Number(commission) * 11) / 10).toLocaleString()}만원</div>
+          )}
           {legal && (
             <div className="mt-2 rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 p-2.5 text-xs text-emerald-800 dark:text-emerald-300 space-y-1">
-              <div>법정 수수료(최대) <b>{(Math.round(legal.fee * 10) / 10).toLocaleString()}만원</b> <span className="text-emerald-600">(부가세 별도)</span></div>
-              <button type="button" onClick={() => setCommission(String(Math.round(legal.fee)))}
-                className="whitespace-nowrap px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-medium">이 금액 넣기</button>
+              <div>법정 수수료(최대) <b>{(Math.round(legal.fee * 10) / 10).toLocaleString()}만원</b></div>
+              <div>부가세 10% {(Math.round(legal.fee) / 10).toLocaleString()}만원 · 합계 <b>{(Math.round(legal.fee * 11) / 10).toLocaleString()}만원</b></div>
+              <div className="flex flex-wrap gap-1.5">
+                <button type="button" onClick={() => setCommission(String(Math.round(legal.fee)))}
+                  className="whitespace-nowrap px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-medium">수수료만 넣기</button>
+                <button type="button" onClick={() => setCommission(String(Math.round(legal.fee * 1.1)))}
+                  className="whitespace-nowrap px-3 py-1.5 rounded-lg border border-emerald-600 text-emerald-700 dark:text-emerald-300 text-xs font-medium">부가세 포함 넣기</button>
+              </div>
             </div>
           )}
           {!legal && <InlineCommissionCalc dealType={deal ? deal.dealType : dealType} onApply={fee => setCommission(String(fee))} />}

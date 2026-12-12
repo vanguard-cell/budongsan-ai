@@ -92,7 +92,7 @@ export default function CommissionCalculator({ onClose, onUse }: {
           <div className="rounded-xl bg-emerald-50 dark:bg-emerald-950/30 border border-emerald-200 dark:border-emerald-800 p-3.5 space-y-1.5">
             <div className="text-xs text-emerald-700 dark:text-emerald-300">법정 수수료 (최대)</div>
             <div className="text-2xl font-bold text-emerald-700 dark:text-emerald-300">{fmt(result.fee)}만원</div>
-            <div className="text-sm text-emerald-800 dark:text-emerald-200">부가세 10% 포함 {fmt(result.fee * 1.1)}만원</div>
+            <div className="text-sm text-emerald-800 dark:text-emerald-200">부가세 10% {fmt(result.fee * 0.1)}만원 · 합계 {fmt(result.fee * 1.1)}만원</div>
             <div className="text-xs text-emerald-700/80 dark:text-emerald-300/80 pt-1 space-y-0.5">
               {dealType !== "매매" && <div>계산 기준 금액 {formatManToKorean(round1(result.baseAmount))} (보증금 + 월세 환산)</div>}
               <div>적용 요율 {result.rateText}{result.note ? ` · ${result.note}` : ""}</div>
@@ -162,10 +162,15 @@ export function InlineCommissionCalc({ dealType, onApply }: {
       </div>
       {Number(price) > 0 && <div className="text-gray-500">{formatManToKorean(Number(price))}</div>}
       {result ? (
-        <div className="flex items-center justify-between gap-2">
-          <div>법정 수수료(최대) <b>{fmt(result.fee)}만원</b> <span className="text-emerald-600">(부가세 별도)</span></div>
-          <button type="button" onClick={() => onApply(Math.round(result.fee))}
-            className="whitespace-nowrap shrink-0 px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-medium">이 금액 넣기</button>
+        <div className="space-y-1.5">
+          <div>법정 수수료(최대) <b>{fmt(result.fee)}만원</b></div>
+          <div>부가세 10% {fmt(result.fee * 0.1)}만원 · 합계 <b>{fmt(result.fee * 1.1)}만원</b></div>
+          <div className="flex flex-wrap gap-1.5">
+            <button type="button" onClick={() => onApply(Math.round(result.fee))}
+              className="whitespace-nowrap px-3 py-1.5 rounded-lg bg-emerald-600 text-white text-xs font-medium">수수료만 넣기</button>
+            <button type="button" onClick={() => onApply(Math.round(result.fee * 1.1))}
+              className="whitespace-nowrap px-3 py-1.5 rounded-lg border border-emerald-600 text-emerald-700 dark:text-emerald-300 text-xs font-medium">부가세 포함 넣기</button>
+          </div>
         </div>
       ) : (
         <div className="text-gray-500">거래 금액을 적으면 수수료가 바로 나와요</div>
