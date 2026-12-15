@@ -93,8 +93,8 @@ export default function SideDrawer({ open, onClose, title, icon, accent = "#2563
           </div>
         </div>
 
-        {/* 내용 */}
-        <div className="flex-1 overflow-y-auto p-3 space-y-2 pb-6">
+        {/* 내용 — 폰에서는 아래 메뉴바(높이 약 5rem)가 시트 아래쪽을 덮으므로, 맨 아래 버튼까지 메뉴바 위로 올라오게 여백 */}
+        <div className="flex-1 overflow-y-auto p-3 space-y-2 pb-6 max-sm:pb-24">
           {children}
         </div>
       </aside>

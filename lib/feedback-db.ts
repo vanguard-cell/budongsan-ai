@@ -256,6 +256,11 @@ export async function markPending(id: string): Promise<void> {
   await updateDoc(doc(db, "feedback", id), { status: "in_progress", userConfirmed: false });
 }
 
+/** 문의자가 직접 '완료'를 누름 — 본인이 확인한 것이므로 확인 대기 없이 바로 확인됨 */
+export async function markDoneByUser(id: string): Promise<void> {
+  await updateDoc(doc(db, "feedback", id), { status: "done", userConfirmed: true });
+}
+
 /** 문의자가 처리완료를 확인 ("확인했어요") */
 export async function confirmByUser(id: string): Promise<void> {
   await updateDoc(doc(db, "feedback", id), { userConfirmed: true });

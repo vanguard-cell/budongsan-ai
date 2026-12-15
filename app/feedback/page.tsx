@@ -11,6 +11,7 @@ import {
   addMessage,
   setStatus,
   confirmByUser,
+  markDoneByUser,
   deleteFeedback,
   ADMIN_EMAIL,
   retryMissedNotify,
@@ -157,7 +158,9 @@ export default function FeedbackPage() {
   };
 
   const handleSetStatus = async (id: string, status: FeedbackStatus) => {
-    await setStatus(id, status);
+    // 문의자가 직접 완료를 누르면 '확인 대기' 없이 바로 확인됨 (본인이 확인한 것)
+    if (!isAdmin && status === "done") await markDoneByUser(id);
+    else await setStatus(id, status);
   };
   const handleConfirm = async (id: string) => { await confirmByUser(id); };
   const handleDelete = async (id: string) => {
@@ -546,6 +549,22 @@ function FeedbackPanel({ item, no, isAdmin, isMine, onClose, onSend, onSetStatus
             );
           })}
         </div>
+
+        {/* 본인 글에 관리자 답이 달렸으면 완료 버튼을 답글 바로 아래에 —
+            맨 아래 '완료로 보내기'를 못 보고 진행중으로 남던 문제 */}
+        {isMine && !isAdmin && item.status !== "done" && item.thread[item.thread.length - 1]?.sender === "admin" && (
+          <div className="rounded-xl bg-emerald-50 border border-emerald-200 px-3 py-2.5 flex items-center gap-2">
+            <span className="material-symbols-outlined text-emerald-600 shrink-0">task_alt</span>
+            <div className="flex-1 min-w-0 leading-snug">
+              <div className="text-[13px] text-emerald-800 font-medium">써보시고 괜찮으면 완료를 눌러주세요</div>
+              <div className="text-[11px] text-emerald-700">안 되면 아래 칸에 답글로 알려주세요</div>
+            </div>
+            <button onClick={() => onSetStatus("done")}
+              className="shrink-0 whitespace-nowrap px-4 py-2 rounded-full bg-emerald-600 text-white text-[13px] font-bold hover:bg-emerald-700 shadow-sm">
+              완료
+            </button>
+          </div>
+        )}
 
         {/* 메시지 입력 — 완료된 건도 추가 대화 허용 */}
         <div className="rounded-2xl bg-purple-50/60 border border-purple-200 p-2.5">
