@@ -61,7 +61,7 @@ export default function SearchPage() {
 
   const pRes = useMemo(() => !term ? [] : properties.filter(p =>
     hit(p.address, p.dong, p.ho, p.ownerName, p.ownerPhone, p.tenantName, p.tenantPhone)
-    || matchAllTokens(term, [p.address, p.dong, p.ho, p.ownerName, p.ownerPhone, p.tenantName, p.tenantPhone])), // eslint-disable-line react-hooks/exhaustive-deps
+    || matchAllTokens(term, [p.address, p.dong, p.ho, p.floor, p.ownerName, p.ownerPhone, p.tenantName, p.tenantPhone])), // eslint-disable-line react-hooks/exhaustive-deps
   [properties, term]);
   const cRes = useMemo(() => !term ? [] : contracts.filter(c =>
     hit(c.address, c.dong, c.ho, c.tenantName, c.tenantPhone, c.landlordName, c.landlordPhone, c.memo)), // eslint-disable-line react-hooks/exhaustive-deps

@@ -16,14 +16,38 @@ export function isDigitQuery(q: string): boolean {
   return /^[\d\s-]+$/.test(q.trim());
 }
 
+/** "지하1층"·"지하1"·"지하"·"비1"·"B1" 같은 지하 검색어면 층 숫자(없으면 0), 아니면 null */
+function basementQuery(t: string): number | null {
+  const m = t.match(/^(?:지하|비|b)(\d*)층?$/);
+  if (!m) return null;
+  if (!m[1] && t.startsWith("지하") === false) return null; // "비"·"b" 한 글자만은 지하로 보지 않음
+  return m[1] ? Number(m[1]) : 0;
+}
+
+/** 값 안에 지하 표시(지하1층·비101호·B102·층 칸의 -1)가 있는지 — n층이면 그 숫자로 시작하는 것만 */
+function basementHit(v: string, n: number): boolean {
+  const neg = v.trim().match(/^-(\d+)(층)?$/);
+  if (neg) return !n || Number(neg[1]) === n;
+  const re = /(?:^|[^가-힣a-z0-9])(지하|비|b)\s*(\d*)/g;
+  let m: RegExpExecArray | null;
+  while ((m = re.exec(v))) {
+    const d = m[2];
+    if (!d) { if (m[1] === "지하") return true; continue; } // "비전"처럼 숫자 없는 '비'·'b'는 지하 아님
+    if (!n || d.startsWith(String(n))) return true;
+  }
+  return false;
+}
+
 export function matchAllTokens(q: string, vals: (string | undefined)[]): boolean {
   const tokens = termTokens(q);
   if (!tokens.length) return false;
-  const lows = vals.filter(Boolean).map(v => (v as string).toLowerCase());
+  const lows = vals.filter(Boolean).map(v => String(v).toLowerCase());
   const squashed = lows.map(squash);
   return tokens.every(t => {
     const d = t.replace(/\D/g, "");
     const st = squash(t);
+    const bq = basementQuery(t);
+    if (bq !== null && lows.some(v => basementHit(v, bq))) return true;
     return lows.some(v => v.includes(t))
       || squashed.some(v => v.includes(st))
       || (/^[\d-]+$/.test(t) && d.length >= 3 && lows.some(v => v.replace(/\D/g, "").includes(d)));

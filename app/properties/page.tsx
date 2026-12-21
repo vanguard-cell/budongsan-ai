@@ -392,7 +392,7 @@ export default function PropertiesPage() {
             || (p.dong || "").includes(q)
             || (p.ho || "").includes(q)
             || (p.tenantName || "").toLowerCase().includes(q)
-            || matchAllTokens(q, [p.address, p.dong, p.ho, p.ownerName, p.ownerPhone, p.tenantName, p.tenantPhone]);
+            || matchAllTokens(q, [p.address, p.dong, p.ho, p.floor, p.ownerName, p.ownerPhone, p.tenantName, p.tenantPhone]);
       })
       .filter(p => {
         if (priceRange === "all") return true;
