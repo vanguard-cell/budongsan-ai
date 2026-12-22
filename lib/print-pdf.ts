@@ -9,7 +9,7 @@
 
 import jsPDF from "jspdf";
 import type { Contract } from "@/app/expiry/contracts";
-import { dDay, dDayLabel, severityOf, getAgencyDisplayName } from "@/app/expiry/contracts";
+import { dDay, dDayLabel, severityOf, severityLabel, getAgencyDisplayName } from "@/app/expiry/contracts";
 import { formatPhone } from "@/app/expiry/contracts";
 import { kstDateStr } from "@/lib/kst";
 
@@ -174,7 +174,7 @@ export async function printExpiryBoardHTML(contracts: Contract[]) {
   const { default: jsPDF } = await import("jspdf");
   const html2canvas = (await import("html2canvas")).default;
 
-  // 진행 중 + D-90 이내만
+  // 진행 중 + 5개월 이내만
   const targets = contracts
     .filter(c => c.status === "active")
     .map(c => ({ c, d: dDay(c.endDate), s: severityOf(dDay(c.endDate)) }))
@@ -182,7 +182,7 @@ export async function printExpiryBoardHTML(contracts: Contract[]) {
     .sort((a, b) => a.d - b.d);
 
   if (targets.length === 0) {
-    alert("출력할 만기 항목이 없습니다 (D-90 이내 진행중 계약 없음)");
+    alert("출력할 만기 항목이 없습니다 (5개월 이내 진행중 계약 없음)");
     return;
   }
 
@@ -204,19 +204,21 @@ export async function printExpiryBoardHTML(contracts: Contract[]) {
   const totalDanger = targets.filter(t => t.s === "danger").length;
   const totalWarning = targets.filter(t => t.s === "warning").length;
   const totalCaution = targets.filter(t => t.s === "caution").length;
+  const totalNotice = targets.filter(t => t.s === "notice").length;
 
   tempDiv.innerHTML = `
     <div style="display:flex;justify-content:space-between;align-items:baseline;border-bottom:3px solid #000;padding-bottom:12px;margin-bottom:20px">
       <div>
         <h1 style="font-size:32px;font-weight:900;margin:0">⏰ 만기 알림판</h1>
-        <div style="font-size:13px;color:#666;margin-top:4px">${getAgencyDisplayName() ? `${getAgencyDisplayName()} · ` : ""}D-90 이내 진행 계약</div>
+        <div style="font-size:13px;color:#666;margin-top:4px">${getAgencyDisplayName() ? `${getAgencyDisplayName()} · ` : ""}만기 5개월 이내 진행 계약</div>
       </div>
       <div style="text-align:right;font-size:13px;color:#666">
         <div>출력일: ${today}</div>
         <div style="margin-top:4px">
-          🔴 위험 <b style="color:#dc2626">${totalDanger}</b> ·
-          🟠 주의 <b style="color:#ea580c">${totalWarning}</b> ·
-          🟡 예고 <b style="color:#ca8a04">${totalCaution}</b>
+          🔴 2개월 <b style="color:#dc2626">${totalDanger}</b> ·
+          🟠 3개월 <b style="color:#ea580c">${totalWarning}</b> ·
+          🟢 4개월 <b style="color:#16a34a">${totalCaution}</b> ·
+          🔵 5개월 <b style="color:#0284c7">${totalNotice}</b>
         </div>
       </div>
     </div>
@@ -237,12 +239,12 @@ export async function printExpiryBoardHTML(contracts: Contract[]) {
       </thead>
       <tbody>
         ${targets.map(({ c, d, s }) => {
-          const sevColor = s === "danger" ? "#dc2626" : s === "warning" ? "#ea580c" : "#ca8a04";
-          const sevLabel = s === "danger" ? "위험" : s === "warning" ? "주의" : "예고";
-          const rowBg = s === "danger" ? "#fef2f2" : s === "warning" ? "#fff7ed" : "#fefce8";
+          const sevColor = s === "danger" ? "#dc2626" : s === "warning" ? "#ea580c" : s === "caution" ? "#16a34a" : "#0284c7";
+          const sevLabel = severityLabel(s, d);
+          const rowBg = s === "danger" ? "#fef2f2" : s === "warning" ? "#fff7ed" : s === "caution" ? "#f0fdf4" : "#f0f9ff";
           return `
             <tr style="background:${rowBg};border-bottom:1px solid #ddd">
-              <td style="padding:7px"><span style="background:${sevColor};color:#fff;padding:2px 8px;border-radius:4px;font-weight:700;font-size:11px">${sevLabel}</span></td>
+              <td style="padding:7px"><span style="background:${sevColor};color:#fff;padding:2px 8px;border-radius:4px;font-weight:700;font-size:11px;white-space:nowrap">${sevLabel}</span></td>
               <td style="padding:7px;font-weight:700">${dDayLabel(d)}</td>
               <td style="padding:7px">${c.endDate}</td>
               <td style="padding:7px">${c.type}</td>
@@ -264,7 +266,7 @@ export async function printExpiryBoardHTML(contracts: Contract[]) {
     </table>
 
     <div style="margin-top:20px;padding-top:12px;border-top:1px solid #ddd;font-size:11px;color:#777;text-align:center">
-      ※ 만기 3개월(D-90) 이내 진행 계약만 표시 · 종료된 계약 제외
+      ※ 만기 5개월 이내 진행 계약만 표시 · 종료된 계약 제외
     </div>
   `;
 

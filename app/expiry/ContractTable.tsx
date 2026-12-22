@@ -8,7 +8,7 @@
 import { AddressWithUnit } from "../properties/helpers";
 import { useState, useRef, useEffect } from "react";
 import { createPortal } from "react-dom";
-import { type Contract, type ContractType, type Severity, dDay, severityOf } from "./contracts";
+import { type Contract, type ContractType, type Severity, dDay, severityOf, severityLabel } from "./contracts";
 import KoreanDatePicker from "@/app/KoreanDatePicker";
 
 type ColKey = "address" | "type" | "price" | "tenant" | "landlord" | "start" | "end" | "sev" | "region";
@@ -28,9 +28,9 @@ const SEV_TINT: Record<Severity, string> = {
   danger:  "bg-[var(--tint-red-bg)] text-[var(--tint-red-tx)] border border-[var(--tint-red-bd)]",
   warning: "bg-[var(--tint-amber-bg)] text-[var(--tint-amber-tx)] border border-[var(--tint-amber-bd)]",
   caution: "bg-[var(--tint-green-bg)] text-[var(--tint-green-tx)] border border-[var(--tint-green-bd)]",
+  notice:  "bg-[var(--tint-blue-bg)] text-[var(--tint-blue-tx)] border border-[var(--tint-blue-bd)]",
   safe:    "bg-gray-100 dark:bg-slate-800 text-gray-500 dark:text-gray-400",
 };
-const SEV_LABEL: Record<Severity, string> = { danger: "위험", warning: "주의", caution: "예고", safe: "안전" };
 
 function num(s: string) { if (!s) return s; const n = parseInt(s.replace(/[^\d]/g, ""), 10); return isNaN(n) ? s : n.toLocaleString(); }
 function hasMonthly(c: Contract): boolean { return c.type === "월세" || (c.type === "매매" && !!c.monthly); }
@@ -290,8 +290,8 @@ export default function ContractTable({ list, selectedId, onRowClick, sortBy, on
                 <MenuItem icon="north" label="만기 늦은순" active={sortBy === "endDesc"} onClick={() => { onSortChange("endDesc"); setOpenMenu(null); }} />
               </> })}
               {renderTh({ k: "sev", w: "w-[8%]", menu: <>
-                {(["all", "danger", "warning", "caution", "safe"] as ContractFilter[]).map(f => {
-                  const labels: Record<ContractFilter, string> = { all: "전체 보기", danger: "위험만", warning: "주의만", caution: "예고만", safe: "안전만" };
+                {(["all", "notice", "caution", "warning", "danger", "safe"] as ContractFilter[]).map(f => {
+                  const labels: Record<ContractFilter, string> = { all: "전체 보기", danger: "2개월만", warning: "3개월만", caution: "4개월만", notice: "5개월만", safe: "안전만" };
                   return <MenuItem key={f} icon={f === "all" ? "filter_list_off" : "filter_alt"} label={labels[f]} active={filter === f} onClick={() => { onFilterChange(f); setOpenMenu(null); }} />;
                 })}
               </> })}
@@ -302,7 +302,7 @@ export default function ContractTable({ list, selectedId, onRowClick, sortBy, on
             </tr>
           </thead>
           <tbody>
-            {list.map(({ c, s }) => {
+            {list.map(({ c, d, s }) => {
               const selected = c.id === selectedId;
               const reg = splitAddress(addressStr(c));
               return (
@@ -357,7 +357,7 @@ export default function ContractTable({ list, selectedId, onRowClick, sortBy, on
                   )}
                   {show("sev") && (
                     <td className="px-2 py-2.5">
-                      <span className={`px-1.5 py-0.5 rounded-md text-[11px] font-bold whitespace-nowrap ${SEV_TINT[s]}`}>{SEV_LABEL[s]}</span>
+                      <span className={`px-1.5 py-0.5 rounded-md text-[11px] font-bold whitespace-nowrap ${SEV_TINT[s]}`}>{severityLabel(s, d)}</span>
                     </td>
                   )}
                   {show("region") && (

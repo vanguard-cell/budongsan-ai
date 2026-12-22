@@ -300,7 +300,7 @@ export default function ExpiryPage() {
   /* ── 요약 카운트 ── */
   const counts = useMemo(() => {
     const active = contracts.filter(c => c.status === "active");
-    const result = { danger: 0, warning: 0, caution: 0, safe: 0, all: active.length };
+    const result = { danger: 0, warning: 0, caution: 0, notice: 0, safe: 0, all: active.length };
     for (const c of active) {
       result[severityOf(dDay(c.endDate))]++;
     }
@@ -512,7 +512,7 @@ export default function ExpiryPage() {
               만기 관리
             </h2>
             <p className="text-sm text-gray-500 dark:text-gray-400 mt-1.5">
-              만기 4 / 3 / 2개월 전 자동 분류 — 임차인·임대인에게 바로 연락
+              만기 5 / 4 / 3 / 2개월 전 자동 분류 — 임차인·임대인에게 바로 연락
             </p>
           </div>
 
@@ -595,11 +595,12 @@ export default function ExpiryPage() {
         </section>
 
         {/* 요약 카드 */}
-        <div className="grid grid-cols-2 sm:grid-cols-4 gap-2 sm:gap-3 mb-5">
-          <SummaryCard label="위험 2개월 이내" count={counts.danger} severity="danger" />
-          <SummaryCard label="주의 3개월 이내" count={counts.warning} severity="warning" />
-          <SummaryCard label="예고 4개월 이내" count={counts.caution} severity="caution" />
-          <SummaryCard label="안전 4개월 초과" count={counts.safe} severity="safe" />
+        <div className="grid grid-cols-2 sm:grid-cols-5 gap-2 sm:gap-3 mb-5">
+          <SummaryCard label="5개월 이내" count={counts.notice} severity="notice" />
+          <SummaryCard label="4개월 이내" count={counts.caution} severity="caution" />
+          <SummaryCard label="3개월 이내" count={counts.warning} severity="warning" />
+          <SummaryCard label="2개월 이내" count={counts.danger} severity="danger" />
+          <SummaryCard label="안전 5개월 초과" count={counts.safe} severity="safe" className="col-span-2 sm:col-span-1" />
         </div>
 
         {/* 필터 / 검색 */}
@@ -608,14 +609,17 @@ export default function ExpiryPage() {
             <FilterChip active={filter === "all"} onClick={() => setFilter("all")}>
               전체 ({counts.all})
             </FilterChip>
-            <FilterChip active={filter === "danger"} onClick={() => setFilter("danger")} severity="danger">
-              🔴 위험 ({counts.danger})
-            </FilterChip>
-            <FilterChip active={filter === "warning"} onClick={() => setFilter("warning")} severity="warning">
-              🟠 주의 ({counts.warning})
+            <FilterChip active={filter === "notice"} onClick={() => setFilter("notice")} severity="notice">
+              🔵 5개월 ({counts.notice})
             </FilterChip>
             <FilterChip active={filter === "caution"} onClick={() => setFilter("caution")} severity="caution">
-              🟢 예고 ({counts.caution})
+              🟢 4개월 ({counts.caution})
+            </FilterChip>
+            <FilterChip active={filter === "warning"} onClick={() => setFilter("warning")} severity="warning">
+              🟠 3개월 ({counts.warning})
+            </FilterChip>
+            <FilterChip active={filter === "danger"} onClick={() => setFilter("danger")} severity="danger">
+              🔴 2개월 ({counts.danger})
             </FilterChip>
             <div className="flex-1" />
             <label className="flex items-center gap-1.5 text-xs text-gray-600 cursor-pointer select-none">
@@ -832,10 +836,10 @@ export default function ExpiryPage() {
 }
 
 /* ───────── 요약 카드 ───────── */
-function SummaryCard({ label, count, severity }: { label: string; count: number; severity: Severity }) {
+function SummaryCard({ label, count, severity, className = "" }: { label: string; count: number; severity: Severity; className?: string }) {
   const cls = severityClasses(severity);
   return (
-    <div className={`rounded-2xl border p-3 sm:p-4 ${cls.row}`}>
+    <div className={`rounded-2xl border p-3 sm:p-4 ${cls.row} ${className}`}>
       <div className="flex items-center gap-2 mb-1">
         <div className={`w-2 h-2 rounded-full ${cls.dot}`} />
         <div className="text-[11px] sm:text-xs text-gray-600">{label}</div>
@@ -922,7 +926,7 @@ function ContractRow({
         {/* D-day 배지 */}
         <div className="flex-shrink-0">
           <div className={`inline-flex flex-col items-center justify-center min-w-[64px] px-2 py-1.5 rounded-xl border ${cls.badge} text-center`}>
-            <div className="text-[10px] font-medium leading-tight">{severityLabel(severity)}</div>
+            <div className="text-[10px] font-medium leading-tight">{severityLabel(severity, dday)}</div>
             <div className="text-sm font-bold leading-tight">{dDayLabel(dday)}</div>
             {c.endDate && <div className="mt-0.5 whitespace-nowrap text-[10px] font-semibold leading-tight">{/^\d{4}-/.test(c.endDate) ? c.endDate.slice(2) : c.endDate}</div>}
           </div>

@@ -77,7 +77,8 @@ export function dDay(endDate: string): number {
   return Math.round((end.getTime() - today.getTime()) / (1000 * 60 * 60 * 24));
 }
 
-export type Severity = "danger" | "warning" | "caution" | "safe";
+/* 만기까지 남은 단계: danger 2개월 · warning 3개월 · caution 4개월 · notice 5개월 이내 · safe 그 이후 (건의 #244) */
+export type Severity = "danger" | "warning" | "caution" | "notice" | "safe";
 
 /** 오늘로부터 n개월 뒤까지 남은 일수 (달력 기준, 말일 보정) */
 function daysUntilMonthsAhead(n: number): number {
@@ -94,14 +95,18 @@ export function severityOf(dday: number): Severity {
   if (dday <= daysUntilMonthsAhead(2)) return "danger";   // 이미 만기 / 2개월 이내
   if (dday <= daysUntilMonthsAhead(3)) return "warning";  // 3개월 이내 — 묵시적 갱신 위험
   if (dday <= daysUntilMonthsAhead(4)) return "caution";  // 4개월 이내
+  if (dday <= daysUntilMonthsAhead(5)) return "notice";   // 5개월 이내
   return "safe";
 }
 
-export function severityLabel(s: Severity): string {
+/** 단계 이름. 남은 일수를 함께 주면 이미 지난 만기는 "지남"으로 표시 */
+export function severityLabel(s: Severity, dday?: number): string {
+  if (dday !== undefined && dday < 0) return "지남";
   switch (s) {
-    case "danger":  return "위험";
-    case "warning": return "주의";
-    case "caution": return "예고";
+    case "danger":  return "2개월";
+    case "warning": return "3개월";
+    case "caution": return "4개월";
+    case "notice":  return "5개월";
     case "safe":    return "안전";
   }
 }
@@ -131,8 +136,15 @@ export function severityClasses(s: Severity): {
       return {
         badge: "bg-green-500 text-white border-green-600",
         btn:   "bg-green-500 text-white border-green-600",
-        row:   "bg-yellow-50/40 border-yellow-200",
-        dot:   "bg-yellow-500",
+        row:   "bg-green-50/40 border-green-200",
+        dot:   "bg-green-500",
+      };
+    case "notice":
+      return {
+        badge: "bg-sky-200 text-sky-950 border-sky-400",
+        btn:   "bg-sky-200 text-sky-950 border-sky-400",
+        row:   "bg-sky-50/40 border-sky-200",
+        dot:   "bg-sky-500",
       };
     case "safe":
       return {
